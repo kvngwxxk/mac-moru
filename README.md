@@ -17,7 +17,7 @@ open dist/Moru.app
 
 | 보기 | 표시하는 내용 |
 | --- | --- |
-| 미리보기 | PDF, 이미지, 서식 문서, 미디어 등을 Mac의 Quick Look으로 표시합니다. 지원 범위는 macOS와 설치된 미리보기 확장에 따라 달라집니다. [Apple 문서](https://developer.apple.com/documentation/quicklookui/qlpreviewview) 마크다운(`.md`, `.markdown`)은 표·체크리스트·코드 블록을 포함해 렌더링하고, 웹·메일 링크는 기본 앱에서, 로컬 파일 링크는 Moru에서 엽니다. 8 MiB를 넘거나 UTF-8이 아니면 Quick Look으로 표시합니다. |
+| 미리보기 | PDF는 PDFKit으로, 이미지는 앱 안에서 직접 그립니다. 서식 문서, 미디어 등 나머지는 Mac의 Quick Look으로 표시합니다. 지원 범위는 macOS와 설치된 미리보기 확장에 따라 달라집니다. [Apple 문서](https://developer.apple.com/documentation/quicklookui/qlpreviewview) 마크다운(`.md`, `.markdown`)은 표·체크리스트·코드 블록을 포함해 렌더링하고, 웹·메일 링크는 기본 앱에서, 로컬 파일 링크는 Moru에서 엽니다. 8 MiB를 넘거나 UTF-8이 아니면 Quick Look으로 표시합니다. |
 | 텍스트 | 첫 페이지에서 UTF-8 또는 BOM이 있는 UTF-16 LE/BE를 감지합니다. 텍스트를 선택해 복사할 수 있습니다. |
 | 16진수 | 모든 일반 파일의 원본 바이트를 16개씩 표시합니다. 왼쪽은 파일 시작점으로부터의 오프셋, 오른쪽은 출력 가능한 ASCII 문자입니다. |
 

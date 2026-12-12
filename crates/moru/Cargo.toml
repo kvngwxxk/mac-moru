@@ -21,6 +21,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std", "NSArray", "NSGeometry", "NSNotification", "NSObject", "NSBundle", "NSDictionary", "NSLocale", "NSString", "NSURL", "NSURLRequest", "NSUserDefaults", "NSDate", "NSDateFormatter", "NSFormatter", "NSIndexSet", "NSTimer", "NSByteCountFormatter", "NSData", "NSKeyValueCoding", "NSValue", "NSError", "NSMetadata", "NSMetadataAttributes", "NSPredicate", "NSRunLoop", "NSXMLDocument", "NSXMLNode", "NSXMLNodeOptions"
 ] }
+objc2-pdf-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-app-kit", "PDFDocument", "PDFView"] }
 objc2-quick-look-ui = { version = "0.3.2", default-features = false, features = ["std", "QLPreviewItem", "QLPreviewView", "objc2-app-kit"] }
 security-framework = "3.7"
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-app-kit", "objc2-core-foundation", "block2", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKWebpagePreferences"] }

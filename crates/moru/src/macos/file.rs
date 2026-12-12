@@ -5,7 +5,7 @@ use moru_reader::{Document, Encoding, Page, PAGE_BYTES};
 use objc2::rc::Retained;
 use objc2_foundation::{ns_string, NSURL};
 use objc2_uniform_type_identifiers::{
-    UTType, UTTypeAudiovisualContent, UTTypeCompositeContent, UTTypeImage, UTTypeRTF,
+    UTType, UTTypeAudiovisualContent, UTTypeCompositeContent, UTTypeImage, UTTypePDF, UTTypeRTF,
 };
 use std::io;
 use std::path::Path;
@@ -173,6 +173,21 @@ impl OpenFile {
         Some(self.file_type()?.localizedDescription()?.to_string())
     }
 
+    /// The preview Moru draws itself rather than through Quick Look, which draws in another
+    /// process where file drops never reach the window.
+    pub fn native_preview(&self) -> Option<Native> {
+        let file_type = self.file_type()?;
+        // Framework constants available from the app's minimum target, macOS 11.
+        let (pdf, image) = unsafe { (UTTypePDF, UTTypeImage) };
+        if file_type.conformsToType(pdf) {
+            Some(Native::Pdf)
+        } else if file_type.conformsToType(image) {
+            Some(Native::Image)
+        } else {
+            None
+        }
+    }
+
     fn file_type(&self) -> Option<Retained<UTType>> {
         UTType::typeWithFilenameExtension(&*self.url.pathExtension()?)
     }
@@ -253,6 +268,12 @@ fn is_markdown(url: &NSURL) -> bool {
     let markdown = UTType::typeWithIdentifier(ns_string!("net.daringfireball.markdown"));
     let file_type = UTType::typeWithFilenameExtension(&ext);
     matches!((file_type, markdown), (Some(t), Some(m)) if t.conformsToType(&m))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Native {
+    Pdf,
+    Image,
 }
 
 fn prefers_preview(file_type: &UTType) -> bool {

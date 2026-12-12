@@ -1,6 +1,6 @@
 //! One document area of a window: the empty prompt, or the reader (preview, text, hex) with its
 //! footer. A window shows one pane, or two side by side when split.
-use super::file::{Mode, OpenFile, Rendered};
+use super::file::{Mode, Native, OpenFile, Rendered};
 use super::line_ruler::{line_range, LineRuler};
 use super::settings::Settings;
 use super::strings::strings;
@@ -13,14 +13,15 @@ use block2::RcBlock;
 use moru_reader::format_hex;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{sel, MainThreadOnly, Message};
+use objc2::{sel, AllocAnyThread, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSButton, NSColor, NSFont, NSImage,
-    NSImageSymbolConfiguration, NSImageView, NSLayoutYAxisAnchor, NSMenuItem, NSScrollView,
-    NSSegmentedControl, NSSplitView, NSStackView, NSTextField, NSTextView, NSView, NSWindow,
-    NSWorkspace,
+    NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLayoutYAxisAnchor, NSMenuItem,
+    NSScrollView, NSSegmentedControl, NSSplitView, NSStackView, NSTextField, NSTextView, NSView,
+    NSWindow, NSWorkspace,
 };
 use objc2_foundation::{ns_string, NSArray, NSPoint, NSRange, NSSize, NSString, NSURL};
+use objc2_pdf_kit::{PDFDocument, PDFView};
 use objc2_quick_look_ui::{QLPreviewView, QLPreviewViewStyle};
 use objc2_web_kit::WKWebView;
 use std::cell::{Cell, RefCell};
@@ -49,6 +50,10 @@ pub(super) struct Pane {
     text: Retained<NSTextView>,
     ruler: Retained<LineRuler>,
     preview: Option<Retained<QLPreviewView>>,
+    /// PDFs and images, drawn here so a file dropped on them reaches the pane.
+    native: Retained<NSView>,
+    pdf_view: Retained<PDFView>,
+    image_view: Retained<NSImageView>,
     markdown_view: Retained<WKWebView>,
     /// Base URL and markdown file URL last loaded into `markdown_view`, for its navigation policy.
     markdown_document: RefCell<(String, String)>,
@@ -122,6 +127,20 @@ impl Pane {
             // Let a dropped file fall through to the pane, which opens it.
             view.unregisterDraggedTypes();
         }
+        let pdf_view = super::drop::pdf_view(delegate, scroll.frame());
+        unsafe {
+            pdf_view.setAutoScales(true);
+            pdf_view.setBackgroundColor(&paper());
+        }
+        let image_view = NSImageView::new(mtm);
+        image_view.setImageScaling(NSImageScaling::ScaleProportionallyDown);
+        image_view.setAnimates(true);
+        image_view.unregisterDraggedTypes();
+        // Holds the PDF or image view only while one is on screen: either view, even hidden,
+        // makes AppKit refuse file drags anywhere over the pane.
+        let native = NSView::new(mtm);
+        fill_below(&reader, &native, top, FOOTER_HEIGHT);
+        native.setHidden(true);
         let markdown_view = markdown_view(delegate, scroll.frame());
         // The delegate outlives the window and implements the navigation policy method.
         unsafe { markdown_view.setNavigationDelegate(Some(ProtocolObject::from_ref(delegate))) };
@@ -202,6 +221,9 @@ impl Pane {
             text,
             ruler,
             preview,
+            native,
+            pdf_view,
+            image_view,
             markdown_view,
             markdown_document: RefCell::default(),
             settings,
@@ -288,6 +310,7 @@ impl Pane {
             unsafe { view.setPreviewItem(None) };
             view.setHidden(true);
         }
+        self.show_native(None, None);
         unsafe {
             self.markdown_view
                 .loadHTMLString_baseURL(ns_string!(""), None)
@@ -417,7 +440,18 @@ impl Pane {
         self.sync_modes();
         let show_preview = mode == Mode::Preview;
         let source = file.rendered.as_ref().filter(|_| show_preview);
-        let show_quick_look = show_preview && source.is_none();
+        let native = file
+            .native_preview()
+            .filter(|_| show_preview && source.is_none());
+        let pdf = (native == Some(Native::Pdf))
+            .then(|| unsafe { PDFDocument::initWithURL(PDFDocument::alloc(), &file.url) })
+            .flatten();
+        let image = (native == Some(Native::Image))
+            .then(|| NSImage::initWithContentsOfURL(NSImage::alloc(), &file.url))
+            .flatten();
+        // Files PDFKit or NSImage cannot read still get Quick Look.
+        let show_quick_look = show_preview && source.is_none() && pdf.is_none() && image.is_none();
+        self.show_native(pdf.as_deref(), image.as_deref());
         if let Some(view) = &self.preview {
             // NSURL conforms to QLPreviewItem. Clearing the item also stops media on a mode change.
             if show_quick_look || !view.isHidden() {
@@ -501,10 +535,28 @@ impl Pane {
         self.next.setEnabled(file.page_number() < file.page_count());
     }
 
+    /// Puts the PDF or image view on screen, or takes both off when neither is given.
+    fn show_native(&self, pdf: Option<&PDFDocument>, image: Option<&NSImage>) {
+        unsafe { self.pdf_view.setDocument(pdf) };
+        self.image_view.setImage(image);
+        for (view, on) in [
+            (&**self.pdf_view as &NSView, pdf.is_some()),
+            (&self.image_view, image.is_some()),
+        ] {
+            if !on {
+                view.removeFromSuperview();
+            } else if !view.isDescendantOf(&self.native) {
+                fill(&self.native, view, 0.0, 0.0);
+            }
+        }
+        self.native.setHidden(pdf.is_none() && image.is_none());
+    }
+
     /// The content view on screen: markdown, Quick Look, or the text/hex scroll view.
     fn shown(&self) -> &NSView {
         match &self.preview {
             _ if !self.markdown_view.isHidden() => &self.markdown_view,
+            _ if !self.native.isHidden() => &self.native,
             Some(view) if !view.isHidden() => view,
             _ => &self.scroll,
         }
